@@ -17,27 +17,43 @@
   English | <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-# UniXNU
+# macOS 27.3 on Lenovo TB520FU
 
-Run iOS and macOS on non-Apple ARM64 hardware through UEFI. UniXNU provides the shared build system, OS profiles, XNU patches, UEFI loader, and reusable driver components across SoCs and devices.
+This [UniXNU](https://github.com/UniXNU/UniXNU) port runs macOS 27.3 (26C5035r) on the Lenovo Yoga Tab Plus / YOGA Pad Pro (`TB520FU`, codename `lapis`). The test unit has a Snapdragon 8 Gen 3 (SM8650), Adreno 750 graphics and a 2944 × 1840 Tianma LCD.
 
-- **GPU mainline**: [`Adreno740`](https://github.com/UniXNU/Adreno740) + [`NativeMetal`](https://github.com/UniXNU/NativeMetal) (direct AIR -> NIR -> IR3 -> PM4). Legacy `AdrenoMetal` / `metal2vulkan` is deprecated (`--gpu-backend m2v`).
-- **Page tables**: Hybrid **16 KiB CPU + 4 KiB GPU** (`CONFIG_XNU_ARM64_16K_PAGES=y`, default for `sheng`), with optional **4 KiB CPU** support (`CONFIG_XNU_ARM64_16K_PAGES=n`).
-- **Documentation**: [unixnu.com](https://unixnu.com) ([Port a device](https://unixnu.com/porting/), [Build and boot](https://unixnu.com/building)).
+**The tablet boots to the desktop with touch, active pen input, native Wi-Fi and Bluetooth.** This is a development build. Opening Weather can freeze the tablet. The test image temporarily blocks the app from launching.
 
-## Key Repositories
+## Where to start
 
-| Repository | Contents |
+| Goal | Source |
 | --- | --- |
-| [UniXNU](https://github.com/UniXNU/UniXNU) | Build tools, component catalog, ARM64 support, OS profiles, documentation |
-| [NativeMetal](https://github.com/UniXNU/NativeMetal) | Mainline native Metal to Adreno 740/750 GPU driver |
-| [UniXNU-sm8550-common](https://github.com/UniXNU/UniXNU-sm8550-common) | Shared SM8550 platform, DPU 9.0, and IPC/AudioReach kits |
-| [UniXNU-sheng](https://github.com/UniXNU/UniXNU-sheng) | Xiaomi Pad 6S Pro (`sheng`) board repository |
-| [uefi-sheng](https://github.com/UniXNU/uefi-sheng) | UEFI firmware for Xiaomi Pad 6S Pro |
-| [LLM-Docs](https://github.com/UniXNU/LLM-Docs) | Architecture notes, benchmarks, and engineering reports |
+| Browse device drivers and board patches | [TB520FU device repository · dev](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/tree/dev) |
+| Check board settings and kernel options | [board.toml](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/dev/board.toml) · [Kernel configuration](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/dev/configs/tb520fu_macos_defconfig) |
+| Find build tools and Linux host changes | [This repository · dev](https://github.com/nfe613920-cmyk/UniXNU-TB520FU/tree/dev) |
+| Learn how UniXNU works | [Build and boot](docs/building.md) · [Port a device](docs/porting/index.md) |
 
-Clone with `--recurse-submodules`. See [CONTRIBUTING.md](CONTRIBUTING.md).
+The `main` branch contains the shared framework. The results below cover development builds using [framework `3de9aa3`](https://github.com/nfe613920-cmyk/UniXNU-TB520FU/commit/3de9aa3c3f7d85db5a03e8f38a7c7552c939a116) and [device `9e010f6`](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/commit/9e010f66e6b539bae6ff83649f35b23c550b1069). Reproducing this setup requires both repositories and local build inputs.
 
-## License
+## On-device results
+
+| Component | Verified | Limitations |
+| --- | --- | --- |
+| Boot and storage | UEFI boots macOS from APFS on internal UFS | Tested with prepared system and Data volumes |
+| Display and graphics | Native resolution, 120 Hz, brightness control and NativeMetal acceleration | Some apps still trigger GPU stability issues |
+| Input | Touch, active pen, hardware buttons, magnetic keyboard and trackpad | The active pen stops working at 144 Hz, so 120 Hz remains the default |
+| Wi-Fi | Native menu, scanning, WPA2, DHCP, automatic reconnection and wireless SSH | Two broadcasting networks are now correctly identified. Hidden access points still need hardware testing |
+| Bluetooth | Native discovery, pairing, stereo playback and reconnection after wake | W820NB microphone recordings are intelligible but sound poor. Two-way calls remain untested |
+| Speakers and battery | Speaker playback, volume, mute, menu bar battery level and charging status | Speaker protection limits remain enabled |
+| Power management | CPU frequency scaling, thermal control, light sleep and power-button wake | Deep sleep and long-duration standby power still need validation |
+
+## Building and testing
+
+- Builds require matching OS and SDK inputs, device firmware and supporting assets. The framework guides cover the shared build process. A complete TB520FU installation procedure is still pending.
+- Hardware tests use temporary boot. Startup components can still write to the Data volume. Back up your data before testing. Do not flash test images or erase partitions.
+- See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute. For bug reports, include both commit IDs, the panel model, reproduction steps and redacted logs.
+
+## Upstream projects and license
+
+[UniXNU](https://github.com/UniXNU/UniXNU) provides the build tools, XNU patches and UEFI loader. Graphics support builds on [Adreno740](https://github.com/UniXNU/Adreno740) and [NativeMetal](https://github.com/UniXNU/NativeMetal).
 
 BSD-2-Clause-Patent. See [LICENSE](LICENSE). The macOS 27 profile builds on kernel and Data seed ideas from [macOS-DroidVM](https://github.com/Droid-VM/macOS-DroidVM).
