@@ -29,6 +29,7 @@
 
 | 目标 | 入口 |
 | --- | --- |
+| 构建 TB520FU 引导镜像 | [Linux / WSL2 构建教程](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/dev/BUILD.md) |
 | 查看设备驱动和板级补丁 | [TB520FU 设备仓 · dev](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/tree/dev) |
 | 查看硬件配置和内核选项 | [board.toml](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/dev/board.toml) · [内核配置](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/dev/configs/tb520fu_macos_defconfig) |
 | 查看构建工具和 Linux 适配 | [本仓库 · dev](https://github.com/nfe613920-cmyk/UniXNU-TB520FU/tree/dev) |

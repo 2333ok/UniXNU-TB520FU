@@ -27,6 +27,7 @@ This [UniXNU](https://github.com/UniXNU/UniXNU) port runs macOS 27.3 (26C5035r) 
 
 | Goal | Source |
 | --- | --- |
+| Build the TB520FU boot image | [Linux / WSL2 build guide (in Chinese)](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/dev/BUILD.md) |
 | Browse device drivers and board patches | [TB520FU device repository · dev](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/tree/dev) |
 | Check board settings and kernel options | [board.toml](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/dev/board.toml) · [Kernel configuration](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/dev/configs/tb520fu_macos_defconfig) |
 | Find build tools and Linux host changes | [This repository · dev](https://github.com/nfe613920-cmyk/UniXNU-TB520FU/tree/dev) |
