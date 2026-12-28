@@ -19,39 +19,265 @@
 
 # macOS 27.3 on Lenovo TB520FU
 
-This [UniXNU](https://github.com/UniXNU/UniXNU) port runs macOS 27.3 (26C5035r) on the Lenovo Yoga Tab Plus / YOGA Pad Pro (`TB520FU`, codename `lapis`). The test unit has a Snapdragon 8 Gen 3 (SM8650), Adreno 750 graphics and a 2944 × 1840 Tianma LCD.
+The Lenovo Yoga Tab Plus / YOGA Pad Pro (`lapis`) boots from internal UFS to the macOS desktop. Tested on **SM8650 · Adreno 750v2 · Tianma 2944 × 1840 · 120 Hz**, build `26C5035r`. Other panels, firmware revisions and OS builds need separate validation.
 
-**The tablet boots to the desktop with touch, active pen input, native Wi-Fi and Bluetooth.** This is a development build. Opening Weather can freeze the tablet. The test image temporarily blocks the app from launching.
+[Hardware support](#hardware-support) · [Developer build guide](#developer-build-guide) · [Framework dev](https://github.com/nfe613920-cmyk/UniXNU-TB520FU/tree/dev) · [Device drivers](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/tree/dev)
 
-## Where to start
+> **Development build.** Connecting a charger after sleep can leave the battery uncharged overnight. Opening or restoring Weather can freeze the tablet. The test profile below blocks its launch. Back up your data and use a spare device.
 
-| Goal | Source |
-| --- | --- |
-| Build the TB520FU boot image | [Linux / WSL2 build guide (in Chinese)](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/dev/BUILD.md) |
-| Browse device drivers and board patches | [TB520FU device repository · dev](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/tree/dev) |
-| Check board settings and kernel options | [board.toml](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/dev/board.toml) · [Kernel configuration](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/dev/configs/tb520fu_macos_defconfig) |
-| Find build tools and Linux host changes | [This repository · dev](https://github.com/nfe613920-cmyk/UniXNU-TB520FU/tree/dev) |
-| Learn how UniXNU works | [Build and boot](docs/building.md) · [Port a device](docs/porting/index.md) |
+## Hardware support
 
-The `main` branch contains the shared framework. The results below cover development builds using [framework `3de9aa3`](https://github.com/nfe613920-cmyk/UniXNU-TB520FU/commit/3de9aa3c3f7d85db5a03e8f38a7c7552c939a116) and [device `9e010f6`](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/commit/9e010f66e6b539bae6ff83649f35b23c550b1069). Reproducing this setup requires both repositories and local build inputs.
+These results span several runs on one tablet. Device revision [`6dcfe75`](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/commit/6dcfe75f86b07b0244fa11a1b9021d0955c69be9) was the integrated desktop baseline. Targeted checks continued through [`88a410c`](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/commit/88a410cbdda511466cc20c1f9eeb80fcc07a5a2f). Some features have yet to be retested on the latest kernel.
 
-## On-device results
-
-| Component | Verified | Limitations |
+| Area | Verified on hardware | Limits and open work |
 | --- | --- | --- |
-| Boot and storage | UEFI boots macOS from APFS on internal UFS | Tested with prepared system and Data volumes |
-| Display and graphics | Native resolution, 120 Hz, brightness control and NativeMetal acceleration | Some apps still trigger GPU stability issues |
-| Input | Touch, active pen, hardware buttons, magnetic keyboard and trackpad | The active pen stops working at 144 Hz, so 120 Hz remains the default |
-| Wi-Fi | Native menu, scanning, WPA2, DHCP, automatic reconnection and wireless SSH | Two broadcasting networks are now correctly identified. Hidden access points still need hardware testing |
-| Bluetooth | Native discovery, pairing, stereo playback and reconnection after wake | W820NB microphone recordings are intelligible but sound poor. Two-way calls remain untested |
-| Speakers and battery | Speaker playback, volume, mute, menu bar battery level and charging status | Speaker protection limits remain enabled |
-| Power management | CPU frequency scaling, thermal control, light sleep and power-button wake | Deep sleep and long-duration standby power still need validation |
+| Boot and OS | UEFI, UFS/APFS, desktop, Apple Account sign-in, App Store downloads | Requires matching system and Data volumes and local device identity |
+| Display and input | NativeMetal, dual backlight, touch, active pen, buttons, magnetic keyboard and trackpad | Use 120 Hz. The pen stops working at 144 Hz |
+| CPU and power | Eight cores, EPSS scaling, thermal control, battery gauge, shallow sleep and power-key wake | Charging after sleep is unreliable. Deep sleep and long idle tests remain open |
+| Wi-Fi and Remote Login | Native menu, WPA2, DHCP, auto-join, SSH and settings across reboot | Hidden networks and group rekeying need tests |
+| Audio and Bluetooth | Six speaker channels, internal mic, Bluetooth pairing, playback and reconnect after wake | Keep amplifier limits. Voice quality is poor and two-way calls need testing |
+| Iris33 video | Hardware encode/decode for H.264 720p and HEVC 720p/1080p/4K, idle suspend/resume | 10-bit, VP9, Safari and extended playback unverified |
+| Sensors | Ambient light, acceleration, gravity and orientation reports | Hall events unverified. ADSP failure detection is in place, crash cause still open |
+| USB-C | Stock charger no longer starts Host. A USB-C keyboard starts Host | Keyboard stays dark and fails to enumerate. DP and USB DAC unverified |
+| Cameras | Unsupported | Identify modules and power rails first |
 
-## Building and testing
+## Developer build guide
 
-- Builds require matching OS and SDK inputs, device firmware and supporting assets. The framework guides cover the shared build process. A complete TB520FU installation procedure is still pending.
-- Hardware tests use temporary boot. Startup components can still write to the Data volume. Back up your data before testing. Do not flash test images or erase partitions.
-- See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute. For bug reports, include both commit IDs, the panel model, reproduction steps and redacted logs.
+Build an **Android boot v4 `boot.img`** for a tablet with an existing APFS installation. Initial installation, partitioning and recovery are outside this guide. Start here on `main`, then build the two pinned `dev` revisions and UEFI below. The historical [BUILD.md](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/88a410cbdda511466cc20c1f9eeb80fcc07a5a2f/BUILD.md) uses 22 entries. Follow the 23-entry packaging steps here throughout.
+
+### 1. Pin the sources
+
+Use a fresh directory on a Linux filesystem and one Bash session on Ubuntu 24.04 x86_64. On Windows, run `wsl.exe -d Ubuntu-24.04` from PowerShell 7 first. Keep existing builds separate. Check free disk space and memory and reduce parallelism if needed.
+
+```bash
+set -euo pipefail
+umask 077
+sudo apt-get update
+sudo apt-get install -y git curl ca-certificates python3 python3-venv python3-pip \
+  build-essential cmake ninja-build clang-18 llvm-18 lld-18 nasm acpica-tools \
+  device-tree-compiler mtools dosfstools gzip xz-utils zstd unzip patch
+ROOT="$HOME/lapis-build"
+mkdir "$ROOT"
+F="$ROOT/work/dev"
+I="$ROOT/inputs/tb520fu"
+T="$ROOT/build/linux-mach-o"
+export UNIXNU_DEVICE="$ROOT/work/tb520fu" UNIXNU_OUT="$ROOT/build/tb520fu-dev"
+D="$UNIXNU_DEVICE"
+U="$UNIXNU_OUT/uefi-sheng"
+export TMPDIR="$UNIXNU_OUT/tmp" PYTHONDONTWRITEBYTECODE=1
+mkdir -p "$ROOT/work" "$I" "$T" "$TMPDIR"
+checkout_pin() {
+  git clone --no-checkout "$1" "$2"
+  git -C "$2" checkout --detach "$3"
+}
+checkout_pin https://github.com/nfe613920-cmyk/UniXNU-TB520FU.git "$F" 3de9aa3c3f7d85db5a03e8f38a7c7552c939a116
+checkout_pin https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device.git "$D" 88a410cbdda511466cc20c1f9eeb80fcc07a5a2f
+checkout_pin https://github.com/UniXNU/uefi-sheng.git "$U" 66421cb7bb5694843aec8de1ca3d1de4c20cca38
+git -C "$F" submodule update --init --recursive
+git -C "$D" submodule update --init --recursive
+cd "$F"
+```
+
+### 2. Supply local inputs
+
+Under `$I`, supply your own binary live device tree from stock Android, matching Apple IPSW, ZUI Bluetooth and Iris firmware, and a packed `data.dbr` seed for the installed Data layout. You also need the original nonzero 64-bit platform seed and signed runtime from step 5. These private inputs are excluded from Git. Confirm the device tree reports `qcom,lapis-qrd`.
+
+```bash
+export TB520FU_BT_FW="$I/firmware/vendor/bt_firmware/image"
+for file in "$I/device-dump/live.dtb" "$I/UniversalMac_27.3_26C5035r_Restore.ipsw" \
+  "$TB520FU_BT_FW/hmtbtfw20.tlv" "$TB520FU_BT_FW/hmtnv20_Lapis.bin" "$I/data.dbr"; do
+  test -s "$file" || { echo "Missing $file"; exit 1; }
+done
+fdtget -t s "$I/device-dump/live.dtb" / compatible
+(cd "$D" && python3 -B tests/check_wifi_dtb.py "$I/device-dump/live.dtb" &&
+ python3 -B tests/check_bt_dtb.py "$I/device-dump/live.dtb")
+export TB520FU_VPU_FW="$I/firmware/vendor/firmware/vpu33_4v.mbn"
+test -s "$TB520FU_VPU_FW"
+```
+
+### 3. Prepare the arm64e toolchain
+
+Review the [installer](scripts/linux/setup-toolchain.py) and its package list before running it in a dedicated environment. Build a separate patched Clang for the kernel. If the `0xc0000002` check fails, inspect `CROSS_CLANG` and the LLVM patches.
+
+```bash
+cd "$F"
+export UNIXNU_TOOLCHAIN=/opt/unixnu-linux
+python3 scripts/linux/setup-toolchain.py --print-packages
+sudo env TMPDIR="$T" PYTHONUNBUFFERED=1 python3 scripts/linux/setup-toolchain.py \
+  --package-manager apt -j 4 2>&1 | tee "$T/setup.log"
+python3 scripts/linux/setup-toolchain.py --check
+for tool in clang ld libtool nm lipo mig iig; do xcrun --find "$tool"; done
+```
+
+```bash
+L="$T/llvm-project"
+git clone --filter=blob:none --no-checkout https://github.com/llvm/llvm-project.git "$L"
+git -C "$L" checkout --detach 58c46bae21181fb4240cf964461bea738d96d50e
+for p in "$F/scripts/linux/llvm-xnu-builtin-type.patch" \
+  "$D/patches/llvm/0001-llvm-ptrauth-null-values.patch" \
+  "$D/patches/llvm/0002-arm64e-kernel-abi.patch"; do
+  git -C "$L" apply --check "$p"
+  git -C "$L" apply "$p"
+done
+cmake -G Ninja -S "$L/llvm" -B "$T/obj" -DCMAKE_BUILD_TYPE=Release \
+  -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD=AArch64 \
+  -DLLVM_ENABLE_ASSERTIONS=ON -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
+  -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_PARALLEL_LINK_JOBS=1 \
+  -DCMAKE_INSTALL_PREFIX="$T/llvm-arm64e"
+ninja -C "$T/obj" -j4 install-clang install-clang-resource-headers
+export CROSS_CLANG="$T/llvm-arm64e/bin/clang"
+echo 'int probe(void) { return 42; }' | "$CROSS_CLANG" -target arm64e-apple-macos26.0 \
+  -mllvm -arm64e-kernel-abi -x c -c - -o "$T/probe.o"
+python3 - "$T/probe.o" <<'PY'
+import struct, sys
+with open(sys.argv[1], 'rb') as f:
+    assert struct.unpack('<III', f.read(12)) == (0xfeedfacf, 0x100000c, 0xc0000002)
+print('arm64e kernel ABI OK')
+PY
+```
+
+### 4. Configure UEFI and XNU
+
+Apply these patches once in the fresh UEFI checkout. Enter the existing platform seed privately. Relative TOML paths resolve from the config directory. Check the selected target is `tb520fu_macos` for `26C5035r`.
+
+```bash
+cd "$F"
+cp -a "$D/firmware/overlay/." "$U/"
+for p in "$D/firmware/0001-simplefb-validate-region-and-propagate-gop-errors.patch" \
+         "$D/firmware/0002-bootshim-unxnfat1-mailbox.patch"; do
+  git -C "$U" apply --check "$p"
+  git -C "$U" apply "$p"
+done
+test -f "$U/Resources/Configs/tb520fu.toml"
+export CLANG_BIN=/usr/lib/llvm-18/bin
+OS=macos-27.3-26C5035r
+CFG="$I/unixnu.local.toml"
+read -rsp 'Local platform seed (1-16 hex digits, no 0x): ' seed
+echo
+[[ "$seed" =~ ^[[:xdigit:]]{1,16}$ && "$seed" =~ [1-9a-fA-F] ]] || exit 1
+export UNIXNU_UNIQUE_CHIP_ID="$seed"
+unset seed
+cat > "$CFG" <<'TOML'
+[build]
+device = "../../work/tb520fu"
+dtb = "device-dump/live.dtb"
+ipsw = "UniversalMac_27.3_26C5035r_Restore.ipsw"
+kernelcache = "../../build/tb520fu-dev/ipsw/26C5035r/kernelcache.decompressed"
+gpu_backend = "native"
+jobs = 4
+target = "DEBUG"
+uefi = "../../build/tb520fu-dev/uefi-sheng"
+data_ramdisk = "data.dbr"
+TOML
+./unixnu defconfig tb520fu_macos_defconfig -D "$D" --os "$OS" --config "$CFG"
+./unixnu fetch --os "$OS" --config "$CFG"
+./unixnu status --json --os "$OS" --config "$CFG"
+./unixnu ipsw info --os "$OS" --config "$CFG"
+./unixnu ipsw fetch KernelCache --os "$OS" --config "$CFG"
+KC="$UNIXNU_OUT/ipsw/26C5035r/kernelcache.decompressed"
+echo "d1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9  $KC" | sha256sum -c -
+```
+
+### 5. Assemble the 23-entry addon
+
+If you already have a matching `$I/runtime/addon.bin` and `$I/runtime/owner.bin`, skip to the manifest check. Otherwise expand the steps below.
+
+<details>
+<summary>Assemble from your signed graphics package</summary>
+
+Supply `$I/gpu-addon.bin` with NativeMetal and Adreno firmware and the corresponding `$I/owner-trust-cache.bin`. Provide the MacOSX26.1 SDK, arm64e ld64, rcodesign, stock vendor ADSP segments, amplifier config and `etc/sensors`, plus WCN7850 `amss.bin`, `board-2.bin` and `m3.bin` from linux-firmware 20260916. See the [HAL build script](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/dev/scripts/build-tb520fu-audio-hal.sh). Sign the current audio driver before adding Wi-Fi and sensor files.
+
+```bash
+R="$I/runtime"
+mkdir "$R"
+test -x "$T/apple-ld64/bin/aarch64-apple-darwin-ld"
+test -x "$T/apple-ld64/bin/rcodesign"
+bash "$D/scripts/build-tb520fu-audio-hal.sh" "$F" "$T" "$I/sdk/MacOSX26.1.sdk" \
+  "$I/owner-trust-cache.bin" "$R/hal"
+python3 -B "$D/scripts/make-tb520fu-audio.py" "$F" "$I/gpu-addon.bin" \
+  "$I/firmware/vendor" "$R/audio.bin" --hal "$R/hal/Tb520fuAudio.driver"
+python3 -B "$D/scripts/make-tb520fu-wifi.py" "$F" "$R/audio.bin" \
+  "$I/wcn7850/amss.bin" "$R/bdf.bin" --wcn7850
+cp "$R/hal/owner.bin" "$R/owner.bin"
+python3 -B "$D/scripts/make-tb520fu-sensor-pack.py" \
+  --vendor-sensors "$I/firmware/vendor/etc/sensors" --out "$R/sensors/sensors.pack"
+python3 -B "$F/scripts/addon-add-dir.py" "$R/bdf.bin" "$R/addon.bin" Adsp "$R/sensors"
+```
+
+</details>
+
+Check the paths, uniqueness and hashes. Signing or changing inputs affects the hashes.
+
+```bash
+R="$I/runtime"
+test -s "$R/owner.bin"
+python3 - "$F" "$R/addon.bin" <<'PY'
+from pathlib import Path
+import runpy, sys
+items = runpy.run_path(str(Path(sys.argv[1]) / 'scripts/addon-add-dir.py'))['read'](Path(sys.argv[2]))
+paths = [name for name, _, _ in items]
+print(*paths, sep='\n')
+assert len(paths) == len(set(paths)) == 23
+assert {'Adsp/sensors.pack','Wifi/amss.bin','Wifi/board.elf','Wifi/regdb.bin','Wifi/m3.bin'} <= set(paths)
+PY
+sha256sum "$R/addon.bin" "$R/owner.bin"
+```
+
+### 6. Compile and package
+
+Keep `board.toml` unchanged. The test configuration below restricts mobileactivationd, cryptexd and Weather. Continue only with inputs matching your tablet.
+
+```bash
+cd "$F"
+OUT="$UNIXNU_OUT/tb520fu/$OS/tb520fu_macos"
+./unixnu kernel --config "$CFG" 2>&1 | tee "$UNIXNU_OUT/kernel.log"
+./unixnu build package --config "$CFG"
+./unixnu build firmware --config "$CFG" 2>&1 | tee "$UNIXNU_OUT/firmware.log"
+test -s "$OUT/kernel/kernel.macho"
+FD="$U/Build/tb520fuPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd"
+test "$(stat -c %s "$FD")" = 3145728
+./unixnu payload --config "$CFG" --out "$UNIXNU_OUT" \
+  --gpu-addon "$R/addon.bin" --owner-trust-cache "$R/owner.bin" \
+  --kernel-arg deny-exec=/usr/libexec/mobileactivationd,/usr/libexec/cryptexd,/System/Applications/Weather.app/Contents/MacOS/Weather
+./unixnu bootimg --config "$CFG" --out "$UNIXNU_OUT"
+```
+
+### 7. Verify the image
+
+Compare the generated reports and FAT contents. The last path printed, `$IMG`, is the boot image. If boot arguments exceed 1000 bytes, check for duplicates instead of truncating them.
+
+```bash
+IMG="$OUT/boot/boot.img"
+FAT="$OUT/payload/payload.img"
+python3 - "$OUT" "$I" <<'PY'
+from pathlib import Path
+import hashlib, json, sys
+out, inputs = map(Path, sys.argv[1:])
+boot = json.loads((out/'boot/boot.json').read_text())
+payload = json.loads((out/'payload/payload.json').read_text())
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+assert digest(out/'boot/boot.img') == boot['image_sha256']
+assert digest(out/'payload/payload.img') == payload['payload_sha256']
+assert digest(inputs/'data.dbr') == payload['data_ramdisk_sha256']
+args = payload['kernel_args']
+assert len(args.encode()) <= 1000
+assert {'vsync=120','platform-sleep=1','wifi=6','bt=4'} <= set(args.split())
+assert '/System/Applications/Weather.app/Contents/MacOS/Weather' in args
+print(len(args.encode()), 'bytes', boot['image_sha256'])
+PY
+P=::/EFI/UniXNU/Payloads
+mtype -i "$FAT" "$P/kernel.macho" | cmp - "$OUT/kernel/kernel.macho"
+mtype -i "$FAT" "$P/kernel.macho.gpuaddon" | cmp - "$R/addon.bin"
+mtype -i "$FAT" "$P/kernel.macho.trustcache" | cmp - "$R/owner.bin"
+mtype -i "$FAT" "$P/scratch-data.img" | cmp - "$I/data.dbr"
+sha256sum "$IMG"
+printf '%s\n' "$IMG"
+```
+
+**The build is complete.** For optional hardware testing, back up first and verify the model, serial and image hash. On a provisioned tablet supporting temporary boot, use `fastboot -s "$SERIAL" boot "$IMG"` with the verified target serial. On Windows, copy the image locally and verify its hash again. Temporary boot can still write to Data. Do not flash or erase partitions or share images containing personal data.
+
+Include both commit IDs, panel, reproduction steps and redacted logs in reports or [pull requests](CONTRIBUTING.md). See [Building](docs/building.md) and [Porting](docs/porting/index.md) for framework details.
 
 ## Upstream projects and license
 
