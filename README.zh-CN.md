@@ -45,7 +45,9 @@
 
 ## 开发者构建教程
 
-目标是为已准备好 APFS 的测试机生成 **Android boot v4 `boot.img`**。首次安装、分区和系统恢复不在范围内。`main` 提供项目入口，编译使用下列两个 `dev` 提交和配套 UEFI。设备仓旧版 [BUILD.md](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/88a410cbdda511466cc20c1f9eeb80fcc07a5a2f/BUILD.md) 固定在 22 项包，本教程使用 23 项，勿混用打包步骤。
+目标是为已准备好 APFS 的测试机生成 **Android boot v4 `boot.img`**。首次安装、分区和系统恢复不在范围内。下方分步教程复现两个历史 `dev` 提交和配套 UEFI。设备仓旧版 [BUILD.md](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/88a410cbdda511466cc20c1f9eeb80fcc07a5a2f/BUILD.md) 固定在 22 项包，本教程使用 23 项，勿混用打包步骤。
+
+按[双版本说明](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/main/BUILD.md)准备匹配的框架与设备分支，在工程根目录执行 `./build-tb520fu.sh main`。main 使用 RELEASE 固件，dev 使用 DEBUG 固件并保留 USB 调试。两版均沿用 DEVELOPMENT XNU 和 `CONFIG_XNU_ARM64_16K_PAGES=y`，新镜像尚未实机验证。
 
 ### 1. 固定源码版本
 

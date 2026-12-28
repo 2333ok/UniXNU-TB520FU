@@ -43,7 +43,9 @@ These results span several runs on one tablet. Device revision [`6dcfe75`](https
 
 ## Developer build guide
 
-Build an **Android boot v4 `boot.img`** for a tablet with an existing APFS installation. Initial installation, partitioning and recovery are outside this guide. Start here on `main`, then build the two pinned `dev` revisions and UEFI below. The historical [BUILD.md](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/88a410cbdda511466cc20c1f9eeb80fcc07a5a2f/BUILD.md) uses 22 entries. Follow the 23-entry packaging steps here throughout.
+Build an **Android boot v4 `boot.img`** for a tablet with an existing APFS installation. Initial installation, partitioning and recovery are outside this guide. The historical walkthrough uses the two pinned `dev` revisions and UEFI below. The historical [BUILD.md](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/88a410cbdda511466cc20c1f9eeb80fcc07a5a2f/BUILD.md) uses 22 entries. Follow the 23-entry packaging steps here throughout.
+
+Use [matching framework and device branches](https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device/blob/main/BUILD.md) and run `./build-tb520fu.sh main` from the workspace root. Main uses RELEASE firmware. Dev uses DEBUG firmware with USB debugging. Both use DEVELOPMENT XNU with `CONFIG_XNU_ARM64_16K_PAGES=y`. These builds still need hardware testing.
 
 ### 1. Pin the sources
 

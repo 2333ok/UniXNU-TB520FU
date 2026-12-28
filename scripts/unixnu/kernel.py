@@ -6,6 +6,7 @@ import platform
 import shlex
 import shutil
 import struct
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -107,18 +108,28 @@ def linux_env(ctx):
     """
     toolchain = Path(os.environ.get('UNIXNU_TOOLCHAIN', '/opt/unixnu-linux'))
     clt, xctoolchain = toolchain / 'CommandLineTools/usr', toolchain / 'XcodeDefault.xctoolchain/usr'
-    for path in (toolchain / 'llvm/bin/clang', clt / 'bin/ld', clt / 'bin/xnu-host-cc', clt / 'libexec/migcom',
+    cross_clang = Path(os.environ.get('CROSS_CLANG', str(toolchain / 'llvm/bin/clang')))
+    for path in (cross_clang, clt / 'bin/ld', clt / 'bin/xnu-host-cc', clt / 'libexec/migcom',
                  xctoolchain / 'bin/iig', Path('/usr/bin/xcrun'), toolchain / 'bin/lzfse'):
         if not path.exists():
             raise Error(f'{path} missing; run "sudo scripts/linux/setup-toolchain.py {toolchain}"')
     fakeroot = ctx.tree / '.cache/fakeroot'
+    arch = load_toml(ctx.profile_roots['arch'] / 'profile.toml').get('arch', {}).get('name', 'arm64') if ctx.profile_roots else 'arm64'
+    ios_ver = load_toml(ctx.profile_roots['os'] / 'profile.toml').get('os', {}).get('ios_version', '17.0') if ctx.profile_roots else '17.0'
+    extra_flags = '-mllvm -disable-atexit-based-global-dtor-lowering'
+    if arch == 'arm64e':
+        extra_flags = f'-fptrauth-function-pointer-type-discrimination {extra_flags}'
+        probe = subprocess.run([str(cross_clang), '-target', f'{arch}-apple-ios{ios_ver}', '-mllvm', '-arm64e-kernel-abi',
+                                '-x', 'c', '-fsyntax-only', '-'], input='', text=True, capture_output=True)
+        if probe.returncode == 0:
+            extra_flags = f'-mllvm -arm64e-kernel-abi {extra_flags}'
     return {'PATH': os.pathsep.join([str(clt / 'bin'), str(toolchain / 'bin'), os.environ.get('PATH', '')]),
             'LC_ALL': 'C', 'CLT_PREFIX': str(clt), 'XCTOOLCHAIN_PREFIX': str(xctoolchain),
             'XNU_TOOLCHAIN_BIN': f'{clt / "bin"} {xctoolchain / "bin"}',
-            'UNIXNU_SDKROOT': str(fakeroot), 'UNIXNU_SDK_VERSION': '17.0',
+            'UNIXNU_SDKROOT': str(fakeroot), 'UNIXNU_SDK_VERSION': ios_ver,
             'UNIXNU_PLATFORM_PATH': str(fakeroot / 'Platforms/iPhoneOS.platform'),
-            'CROSS_CLANG': str(toolchain / 'llvm/bin/clang'), 'DARWIN_TRIPLE': 'arm64-apple-ios17.0',
-            'CROSS_EXTRA_FLAGS': '-mllvm -disable-atexit-based-global-dtor-lowering',
+            'CROSS_CLANG': str(cross_clang), 'DARWIN_TRIPLE': f'{arch}-apple-ios{ios_ver}',
+            'CROSS_EXTRA_FLAGS': extra_flags,
             'CCC_OVERRIDE_OPTIONS': '# +-Wno-missing-designated-field-initializers +-Wno-unused-but-set-global'}
 
 
@@ -301,7 +312,7 @@ def build(ctx, modules):
     framework = ctx.tree / '.cache/fakeroot/System/Library/Frameworks/Kernel.framework/Versions/A'
     headers_ready = any((framework / directory / 'kern/clock.h').is_file()
                         for directory in ('Headers', 'PrivateHeaders'))
-    if not record.is_file() or not headers_ready:
+    if not record.is_file() or not headers_ready or not (obj_dir / 'link.filelist').is_file():
         # The archive builders and the boot progress layer read compile records of the XNU build, which only an earlier
         # pass leaves behind. A first build from scratch therefore runs one pass without them; XNU_BOOTSTRAP makes it
         # skip the archive checks and link without the archives, so it stops at the link and only the records are
