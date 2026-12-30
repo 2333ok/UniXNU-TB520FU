@@ -129,13 +129,22 @@ jobs:
           GROW_GIB: ${{ inputs.grow_gib }}
           SKIP_SETUP: ${{ inputs.skip_setup }}
         run: |
-          # test_boot_template.py's synthetic LZMA fixture is rejected by liblzma on hosted runners
-          # (and Windows); it is unrelated to building kernel.macho, so exclude only that module.
-          boot_template_test=scripts/unixnu/test_boot_template.py
-          if [ -f "$boot_template_test" ]; then
-            mv "$boot_template_test" "$boot_template_test.disabled"
-            trap 'mv "$boot_template_test.disabled" "$boot_template_test" 2>/dev/null || true' EXIT
-          fi
+          # Exclude unrelated host-side unit fixtures that fail on hosted runners:
+          # - test_boot_template.py: synthetic LZMA fixture rejected by liblzma.
+          # - test_music_bridge.py / test_music_sidecar.py: Chrome/EME lifecycle tests depend on a desktop session.
+          skip_tests=(
+            scripts/unixnu/test_boot_template.py
+            tests/macos/test_music_bridge.py
+            tests/macos/test_music_sidecar.py
+          )
+          disabled_tests=()
+          for f in "${skip_tests[@]}"; do
+            if [ -f "$f" ]; then
+              mv "$f" "$f.disabled"
+              disabled_tests+=("$f")
+            fi
+          done
+          trap 'for f in "${disabled_tests[@]}"; do [ -f "$f.disabled" ] && mv "$f.disabled" "$f"; done' EXIT
           NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost python3 -m unittest discover -s scripts/unixnu -p 'test_*.py' -v
           for suite in tests/build tests/macos tests/terminal; do
             if [ -d "$suite" ]; then
