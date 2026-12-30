@@ -325,3 +325,21 @@ jobs:
         run: |
           rm -rf out/ipsw out/feeds device/.cache/firmware out/*/tree/.cache/firmware out/*/payload/data-skip-setup-* out/*/*/*/tree/.cache/firmware out/*/*/*/payload/data-skip-setup-*
           rm -f "$RUNNER_TEMP/trustcache" "$RUNNER_TEMP/data.dbr" "$RUNNER_TEMP/data-grow.dbr"
+
+      - name: Upload kernel.macho
+        if: always() && steps.check.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-macho-${{ github.run_attempt }}
+          path: ${{ steps.check.outputs.work }}/kernel/kernel.macho
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload kernel build logs
+        if: always() && steps.check.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-build-logs-${{ github.run_attempt }}
+          path: ${{ steps.check.outputs.work }}/logs/*.log
+          if-no-files-found: warn
+          retention-days: 7
