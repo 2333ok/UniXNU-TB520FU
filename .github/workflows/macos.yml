@@ -246,7 +246,10 @@ jobs:
           # Device archive builders replay XNU compile records that include GCC-only warning flags; strip them so
           # Xcode's clang with -Werror does not reject them as unknown warning options.
           CCC_OVERRIDE_OPTIONS: "x-Wno-unused-but-set-global x-Wno-missing-designated-field-initializers"
-        run: ./unixnu build kernel
+        run: |
+          # fetch() only pulls REFERENCES['kernel']; the device feed also needs its ShengUfsPort git source.
+          ./unixnu fetch ShengUfsPort
+          ./unixnu build kernel
 
       - name: Build userdata
         id: userdata
