@@ -237,6 +237,44 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash -euo pipefail -c "$PRE_BUILD"
 
+      - name: Stage private firmware inputs
+        env:
+          PRIVATE_FW_TOKEN: ${{ secrets.PRIVATE_FW_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PRIVATE_FW_TOKEN:-}" ]; then
+            echo "::error::PRIVATE_FW_TOKEN secret is not set"
+            exit 1
+          fi
+          fw_root="$(cd "$GITHUB_WORKSPACE/.." && pwd)/inputs/tb520fu"
+          rm -rf "$fw_root"
+          mkdir -p "$(dirname "$fw_root")"
+          askpass="$(mktemp)"
+          trap 'rm -f "$askpass"' EXIT
+          printf '%s\n' '#!/bin/sh' 'case "$1" in' '  *Username*) printf '%s\n' "x-access-token" ;;' '  *Password*) printf '%s\n' "$PRIVATE_FW_TOKEN" ;;' '  *) exit 1 ;;' 'esac' > "$askpass"
+          chmod 700 "$askpass"
+          GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 git clone --depth 1 --quiet https://github.com/2333ok/tb520fu-fw-tmp-priv.git "$fw_root"
+          rm -f "$askpass"
+          trap - EXIT
+          rm -rf "$fw_root/.git"
+          python3 - "$fw_root" <<'PY'
+          import hashlib, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          expected = {
+              'firmware/vendor/bt_firmware/image/hmtbtfw20.tlv': 'b4e7f61e7dd090e56811860a7781ff3b0ce8e87cc0480feaab34bf4f614308c5',
+              'firmware/vendor/bt_firmware/image/hmtnv20_Lapis.bin': 'a004babc6c9cc23c4a23e596d1d20f2e982aee0415275c8f710f1a3ca2c66a78',
+              'firmware/vendor/firmware/vpu33_4v.mbn': 'c012ba63389e7340fa3947da458e6052b9f7708c35344c8e4a6c3faaee2f3ee3',
+          }
+          for rel, sha in expected.items():
+              p = root / rel
+              if not p.is_file():
+                  raise SystemExit(f'missing staged firmware: {p}')
+              got = hashlib.sha256(p.read_bytes()).hexdigest()
+              if got != sha:
+                  raise SystemExit(f'firmware checksum mismatch: {rel}: {got}')
+          print('staged private firmware inputs verified')
+          PY
+
       - name: Build kernel
         id: kernel
         env:
@@ -348,6 +386,7 @@ jobs:
         if: always()
         run: |
           rm -rf out/ipsw out/feeds device/.cache/firmware out/*/tree/.cache/firmware out/*/payload/data-skip-setup-* out/*/*/*/tree/.cache/firmware out/*/*/*/payload/data-skip-setup-*
+          rm -rf "$GITHUB_WORKSPACE/../inputs/tb520fu"
           rm -f "$RUNNER_TEMP/trustcache" "$RUNNER_TEMP/data.dbr" "$RUNNER_TEMP/data-grow.dbr"
 
       - name: Upload kernel.macho
